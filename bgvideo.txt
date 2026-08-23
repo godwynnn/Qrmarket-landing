@@ -1,0 +1,19 @@
+{/* Background Video */}
+        <div className="absolute inset-0 z-0">
+          {/* <video
+            ref={videoRef}
+            src="/hero_section.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="w-full h-full object-cover"
+          /> */}
+          {/* Visual overlays to ensure top-notch aesthetics & readability */}
+          {/* Subtle dark tint over the video */}
+          <div className="absolute inset-0 bg-[#2f3e46]/35 mix-blend-multiply z-10" />
+          {/* Soft vignettes */}
+          <div className="absolute inset-0 bg-gradient-to-t from-white via-transparent to-black/35 z-10" />
+          {/* High-end smooth bottom blend to page background */}
+          <div className="absolute bottom-0 inset-x-0 h-40 bg-gradient-to-t from-white via-white/80 to-transparent z-10" />
+        </div>

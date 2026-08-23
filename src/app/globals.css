@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+:root {
+  /* Requested Base Colors */
+  --background: #fefae0; 
+  --foreground: #2f3e46; 
+  
+  /* Slate-Teal Premium Palette */
+  --brand-primary: #2f3e46;
+  --brand-accent: #354f52;
+  --brand-highlight: #52796f;
+  --brand-light: #84a98c;
+  --brand-sage: #cad2c5;
+  --brand-pale: #f8f9fa;
+  
+  /* Glassmorphic Light */
+  --glass-light: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(47, 62, 70, 0.08);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-highlight: var(--brand-highlight);
+  --color-brand-light: var(--brand-light);
+  --color-brand-sage: var(--brand-sage);
+  --color-brand-pale: var(--brand-pale);
+  --color-glass-light: var(--glass-light);
+  --color-glass-border: var(--glass-border);
+  --font-urbanist: var(--font-urbanist-src);
+  --font-swanky: var(--font-swanky-src);
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-urbanist-src), "Inter", system-ui, sans-serif;
+  overflow-x: hidden;
+  letter-spacing: -0.01em;
+}
+
+h1, h2, h3, h4, h5, h6, .font-display {
+  font-family: var(--font-urbanist-src), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.font-swanky {
+  font-family: var(--font-swanky-src), cursive, sans-serif;
+}
+
+.text-stroke-white {
+  -webkit-text-stroke: 8px #ffffff;
+  paint-order: stroke fill;
+}
+
+@media (min-width: 640px) {
+  .text-stroke-white {
+    -webkit-text-stroke: 14px #ffffff;
+  }
+}
+
+@media (min-width: 768px) {
+  .text-stroke-white {
+    -webkit-text-stroke: 22px #ffffff;
+  }
+}
+
+/* Hide scrollbar for immersive cinematic feel */
+::-webkit-scrollbar {
+  width: 0px;
+  background: transparent;
+}
+
+.glass-panel {
+  background: var(--glass-light);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  box-shadow: 
+    0 4px 20px rgba(47, 62, 70, 0.03),
+    0 15px 35px rgba(47, 62, 70, 0.05),
+    inset 0 1px 1px rgba(255, 255, 255, 0.8);
+  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-panel:hover {
+  border-color: rgba(82, 121, 111, 0.2);
+  box-shadow: 
+    0 4px 20px rgba(47, 62, 70, 0.04),
+    0 15px 35px rgba(82, 121, 111, 0.08),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9);
+}
+
+/* Typography and branding gradients */
+.text-gradient-slate {
+  background: linear-gradient(135deg, #2f3e46 0%, #52796f 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.text-gradient-sage {
+  background: linear-gradient(135deg, #52796f 0%, #84a98c 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.shadow-brand-glow {
+  box-shadow: 0 10px 30px -10px rgba(47, 62, 70, 0.2);
+}
+
+.shadow-brand-glow-strong {
+  box-shadow: 0 20px 40px -15px rgba(47, 62, 70, 0.3);
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.02);
+  }
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 3s infinite ease-in-out;
+}
+
+/* Flowing water current wave animation */
+@keyframes wave-flow {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-wave-flow {
+  animation: wave-flow 8s linear infinite;
+}
+
+.animate-wave-flow-slow {
+  animation: wave-flow 12s linear infinite;
+}
+
+
