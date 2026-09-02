@@ -88,17 +88,19 @@ function buildPipeSpiral(curve, stepGroups) {
   const segmentsPerStep = 200;
   const totalSegments = 800;
 
-  // Materials for the futuristic transparent pipe spiral
-  // Ultra-transparent glass so the package inside is clearly visible
+  // Materials for the futuristic transparent pipe spiral (Option 1: Luminous Sage Glass)
+  // Ultra-transparent crystalline sage glass with soft green edge refractions
   const tubeMatBase = new THREE.MeshPhysicalMaterial({
-    color: 0xc8d8e4,
+    color: 0xcad2c5,
+    attenuationColor: new THREE.Color(0x84a98c),
+    attenuationDistance: 2.0,
     transparent: true,
     opacity: 0,
-    roughness: 0.05,
-    metalness: 0.05,
-    transmission: 0.92,
-    thickness: 0.3,
-    ior: 1.45,
+    roughness: 0.04,
+    metalness: 0.03,
+    transmission: 0.94,
+    thickness: 0.45,
+    ior: 1.48,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -111,9 +113,9 @@ function buildPipeSpiral(curve, stepGroups) {
   });
 
   const innerTrackMatBase = new THREE.MeshStandardMaterial({
-    color: 0xe2e8f0,
-    roughness: 0.3,
-    metalness: 0.4,
+    color: 0xd8e2dc,
+    roughness: 0.22,
+    metalness: 0.35,
     transparent: true,
     opacity: 0,
   });
@@ -138,7 +140,7 @@ function buildPipeSpiral(curve, stepGroups) {
     tubeMesh.renderOrder = -1; // Render pipe first so package shows through
     tubeMesh.receiveShadow = true;
     tubeMesh.castShadow = false;
-    tubeMesh.userData = { maxOpacity: 0.22 };
+    tubeMesh.userData = { maxOpacity: 0.28 };
     stepGroups[s].add(tubeMesh);
 
     // 1b. Smooth rounded end caps (hemisphere at each open end of the tube segment)
@@ -156,7 +158,7 @@ function buildPipeSpiral(curve, stepGroups) {
     const startQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), startTan.clone().negate());
     startCap.quaternion.copy(startQuat);
     startCap.renderOrder = -1;
-    startCap.userData = { maxOpacity: 0.22 };
+    startCap.userData = { maxOpacity: 0.28 };
     stepGroups[s].add(startCap);
 
     // End cap
@@ -167,7 +169,7 @@ function buildPipeSpiral(curve, stepGroups) {
     const endQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), endTan.clone());
     endCap.quaternion.copy(endQuat);
     endCap.renderOrder = -1;
-    endCap.userData = { maxOpacity: 0.22 };
+    endCap.userData = { maxOpacity: 0.28 };
     stepGroups[s].add(endCap);
 
 
@@ -415,6 +417,9 @@ export default function CurvedConveyor2D({ progress = 0 }) {
       const prog = progressRef.current;
       const { keyLight, fillLight, rimLight, stepGroups } = stateRef.current;
 
+      // Global fade out near the end of scroll
+      const globalFadeOut = prog > 0.92 ? Math.max(0, 1 - (prog - 0.92) / 0.08) : 1.0;
+
       // Animate packages along the conveyor path
       const offsets = [0];
       let packageY = 0;
@@ -436,17 +441,15 @@ export default function CurvedConveyor2D({ progress = 0 }) {
           packageY = boxPos.y;
         }
 
-        // Fade in based on progress
+        // Package visibility
         const fadeT = prog + offsets[i];
-        pkg.visible = fadeT > 0.01;
-        if (pkg.visible) {
-          pkg.traverse(child => {
-            if (child.material && child.material !== undefined) {
-              child.material.transparent = true;
-              child.material.opacity = Math.min(1, fadeT * 5);
-            }
-          });
-        }
+        pkg.visible = true;
+        pkg.traverse(child => {
+          if (child.material && child.material !== undefined) {
+            child.material.transparent = true;
+            child.material.opacity = globalFadeOut;
+          }
+        });
       });
 
       // Camera follows the package vertically
@@ -467,24 +470,24 @@ export default function CurvedConveyor2D({ progress = 0 }) {
       }
 
       // Animate step groups opacity based on scroll progress
-      // Fade in each step as the package approaches, and fade out ALL steps when progress > 0.92
-      const globalFadeOut = prog > 0.92 ? Math.max(0, 1 - (prog - 0.92) / 0.08) : 1.0;
-
+      // Turn 0 is visible from the start; subsequent turns fade in as package approaches
+      // All steps fade out when progress > 0.92
       if (stepGroups) {
         stepGroups.forEach((group, j) => {
-          // Each turn fades in just before the package reaches it
-          const startFade = j * 0.25 - 0.12;
-          const endFade = j * 0.25;
-          let targetOpacity = 0;
-          if (prog >= endFade) {
-            targetOpacity = 1.0;
-          } else if (prog <= startFade) {
-            targetOpacity = 0.0;
-          } else {
-            targetOpacity = (prog - startFade) / (endFade - startFade);
+          let targetOpacity = 1.0;
+          if (j > 0) {
+            const startFade = j * 0.25 - 0.12;
+            const endFade = j * 0.25;
+            if (prog >= endFade) {
+              targetOpacity = 1.0;
+            } else if (prog <= startFade) {
+              targetOpacity = 0.0;
+            } else {
+              targetOpacity = (prog - startFade) / (endFade - startFade);
+            }
           }
 
-          // Apply global fade-out at the very end
+          // Apply global exit multiplier
           targetOpacity *= globalFadeOut;
 
           group.traverse(child => {
@@ -520,10 +523,13 @@ export default function CurvedConveyor2D({ progress = 0 }) {
         const { width: w, height: h } = entry.contentRect;
         if (w === 0 || h === 0) continue;
         const aspect = w / h;
-        camera.left = -frustum * aspect * 0.45;
-        camera.right = frustum * aspect * 0.45;
-        camera.top = frustum * 0.85;
-        camera.bottom = -frustum * 0.85;
+        // Scale frustum dynamically for narrow mobile viewports so pipe stays slim and completely in frame
+        const mobileScale = aspect < 0.65 ? Math.max(1, 0.62 / aspect) : 1.0;
+        const currentFrustum = frustum * mobileScale;
+        camera.left = -currentFrustum * aspect * 0.45;
+        camera.right = currentFrustum * aspect * 0.45;
+        camera.top = currentFrustum * 0.85;
+        camera.bottom = -currentFrustum * 0.85;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
       }
@@ -532,10 +538,11 @@ export default function CurvedConveyor2D({ progress = 0 }) {
 
     return () => {
       resizeObserver.disconnect();
-      cancelAnimationFrame(stateRef.current.frameId);
+      if (stateRef.current && stateRef.current.frameId) {
+        cancelAnimationFrame(stateRef.current.frameId);
+      }
       renderer.dispose();
       Object.values(materials).forEach(m => m.dispose());
-      decalTexture.dispose();
       try { mount.removeChild(renderer.domElement); } catch (e) { }
     };
   }, []);
@@ -556,7 +563,7 @@ export default function CurvedConveyor2D({ progress = 0 }) {
       </svg>
 
       {/* Main layout: Side captions + 3D canvas */}
-      <div className="max-w-7xl mx-auto w-full px-6 flex items-center justify-center h-full relative">
+      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 flex items-center justify-center h-full relative">
 
         {/* Left-side step captions (steps 1 & 3) */}
         <div className="hidden lg:flex flex-col justify-center items-end absolute left-6 top-0 bottom-0 w-[260px] z-20 space-y-8 pointer-events-none">
@@ -586,17 +593,17 @@ export default function CurvedConveyor2D({ progress = 0 }) {
           })}
         </div>
 
-        {/* Center: 3D Conveyor Canvas */}
-        <div className="relative w-full max-w-[500px] aspect-[9/16] flex items-center justify-center mx-auto">
+        {/* Center: 3D Conveyor Canvas (Responsive Width for Mobile & Small Screens) */}
+        <div className="relative w-full max-w-[260px] sm:max-w-[340px] md:max-w-[420px] lg:max-w-[500px] aspect-[9/16] flex items-center justify-center mx-auto">
           {/* Telemetry HUD Badges */}
-          <div className="absolute top-2 left-4 hidden sm:flex items-center space-x-2 bg-white/85 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-[#bc6c25]/20 text-[10px] font-mono text-[#bc6c25] shadow-sm z-20">
+          <div className="absolute top-2 left-2 sm:left-4 flex items-center space-x-1.5 sm:space-x-2 bg-white/85 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-[#bc6c25]/20 text-[9px] sm:text-[10px] font-mono text-[#bc6c25] shadow-sm z-20">
             <span className="w-1.5 h-1.5 rounded-full bg-[#bc6c25]" />
-            <span>SPIRAL_3D: PNEUMATIC_TUBE</span>
+            <span>SPIRAL_3D</span>
           </div>
-          <div className="absolute top-2 right-4 hidden sm:flex items-center space-x-2 bg-white/85 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-[#bc6c25]/20 text-[10px] font-mono text-[#bc6c25] shadow-sm z-20">
+          <div className="absolute top-2 right-2 sm:right-4 flex items-center space-x-1.5 sm:space-x-2 bg-white/85 backdrop-blur-md px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full border border-[#bc6c25]/20 text-[9px] sm:text-[10px] font-mono text-[#bc6c25] shadow-sm z-20">
             <span>STEP: {String(activeStep + 1).padStart(2, "0")} / 04</span>
           </div>
-          <div className="absolute bottom-2 left-4 hidden sm:flex items-center space-x-2 bg-white/85 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-[#bc6c25]/20 text-[10px] font-mono text-[#bc6c25] shadow-sm z-20">
+          <div className="absolute bottom-2 left-2 sm:left-4 hidden sm:flex items-center space-x-2 bg-white/85 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-[#bc6c25]/20 text-[10px] font-mono text-[#bc6c25] shadow-sm z-20">
             <span>SCAN_FEED: ACTIVE</span>
           </div>
 

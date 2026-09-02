@@ -2,10 +2,14 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import dynamic from "next/dynamic";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Storefront2D from "@/components/Storefront2D";
-import CurvedConveyor2D from "@/components/CurvedConveyor2D";
+
+const CurvedConveyor2D = dynamic(() => import("@/components/CurvedConveyor2D"), {
+  ssr: false,
+});
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -99,20 +103,27 @@ const QRCodeSVG = ({ className }) => (
 
 export default function Home() {
   const [isScrolled, setIsScrolled] = useState(false);
+  const [isWhiteSection, setIsWhiteSection] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [conveyorProgress, setConveyorProgress] = useState(0);
   const videoRef = useRef(null);
 
-  // Monitor scroll to morph the header styling
+  // Monitor scroll to morph the header styling and detect background color transitions
   useEffect(() => {
     const handleScroll = () => {
-      if (window.scrollY > 40) {
-        setIsScrolled(true);
-      } else {
-        setIsScrolled(false);
+      const scrollY = window.scrollY;
+      setIsScrolled(scrollY > 40);
+
+      // Detect when scrolled into white-background sections (starting at collage section)
+      const collageSection = document.getElementById("collage-section");
+      if (collageSection) {
+        const rect = collageSection.getBoundingClientRect();
+        setIsWhiteSection(rect.top <= 80);
       }
     };
-    window.addEventListener("scroll", handleScroll);
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
@@ -170,8 +181,24 @@ export default function Home() {
     const ctx = gsap.context(() => {
       let mm = gsap.matchMedia();
 
-      // Desktop layout: Master Pinned Sequence (Conveyor Ingestion -> QR Scanner -> Storefront -> Products)
-      mm.add("(min-width: 1024px)", () => {
+      // Master Pinned Sequence (Conveyor Ingestion -> QR Scanner -> Storefront -> Products)
+      mm.add("(min-width: 768px)", () => {
+        // Fade in the conveyor pipe overlay as the user scrolls into the section
+        gsap.fromTo(".qr-conveyor-overlay",
+          { opacity: 0, scale: 0.94 },
+          {
+            opacity: 1,
+            scale: 1,
+            ease: "power2.out",
+            scrollTrigger: {
+              trigger: section,
+              start: "top 85%",
+              end: "top top",
+              scrub: 1,
+            }
+          }
+        );
+
         const tl = gsap.timeline({
           scrollTrigger: {
             trigger: section,
@@ -213,49 +240,48 @@ export default function Home() {
             "<"
           )
           .fromTo(".qr-telemetry-hud",
-            { opacity: 0, scale: 0.9 },
-            { opacity: 1, scale: 1, duration: 2.5, ease: "power2.out" },
+            { opacity: 0 },
+            { opacity: 1, duration: 2.5, ease: "power2.out" },
             "<"
           )
           .fromTo(".qr-card-container",
-            { opacity: 0, scale: 0.9 },
-            { opacity: 1, scale: 1, duration: 2.5, ease: "power2.out" },
+            { opacity: 0 },
+            { opacity: 1, duration: 0, ease: "power2.out" },
             "<"
           )
 
           // Hold QR scanner gate
-          .to({}, { duration: 0.6 })
-          // Scene 2: Keep scrolling to zoom in on the QR Code vector pattern (explodes smoothly) and exit side texts & HUD
+          .to({}, { duration: 0.8 })
+          // Scene 2: Fade out QR code and side texts cleanly without zoom explosion
           .to(".qr-card-container", {
-            scale: 3,
             opacity: 0,
-            duration: 2,
-            ease: "power2.in"
+            duration: 0,
+            ease: "power2.inOut"
           })
 
           .to(".qr-left-anim", {
-            x: -50,
+            x: -40,
             opacity: 0,
             duration: 1.5,
-            ease: "power2.in"
+            ease: "power2.inOut"
           }, "<")
           .to(".qr-right-anim", {
-            x: 50,
+            x: 40,
             opacity: 0,
             duration: 1.5,
-            ease: "power2.in"
+            ease: "power2.inOut"
           }, "<")
           .to(".qr-telemetry-hud", {
             opacity: 0,
             duration: 1.2,
-            ease: "power2.in"
+            ease: "power2.inOut"
           }, "<")
-          // Scene 3: Pause briefly after QR code has completely finished zooming and fading out
+          // Scene 3: Pause briefly after QR code section has completely faded out
           .to({}, { duration: 0.3 })
-          // Scene 4: ONLY after the QR zoom and fade out is 100% complete, fade in the portal storefront overlay
+          // Scene 4: ONLY after the QR section fade out is 100% complete, fade in the portal storefront overlay
           .fromTo(".qr-portal-text",
-            { opacity: 0, y: 35, scale: 0.96 },
-            { opacity: 1, y: 0, scale: 1, duration: 2, ease: "power2.out" }
+            { opacity: 0, y: 25 },
+            { opacity: 1, y: 0, duration: 2, ease: "power2.out" }
           )
           .to(section, {
             backgroundColor: "#f4f6f0",
@@ -266,33 +292,42 @@ export default function Home() {
           .to({}, { duration: 0.6 })
           // Scene 5: Scroll to slide the glass doors open smoothly
           .to(".qr-door-left", {
-            xPercent: -90,
-            duration: 2,
-            ease: "power1.inOut"
+            xPercent: -100,
+            duration: 3.2,
+            ease: "power2.inOut"
           })
           .to(".qr-door-right", {
-            xPercent: 90,
-            duration: 2,
-            ease: "power1.inOut"
+            xPercent: 100,
+            duration: 3.2,
+            ease: "power2.inOut"
           }, "<")
+          // Generous hold with doors fully open before camera moves through
+          .to({}, { duration: 1.0 })
           // Scene 6: Keep scrolling to zoom deep into the storefront, passing through the open doors
           .to(".qr-storefront-card", {
             scale: 6.5,
-            duration: 3,
+            duration: 3.2,
             ease: "power2.inOut"
-          }, "+=0.2")
+          })
           .to(".qr-ambient-glow", {
             scale: 2.2,
             opacity: 0.95,
             duration: 3,
             ease: "power2.inOut"
           }, "<")
-          // Fade out the "Products" label as the zoom begins
+          // Animate the "Products" label inside facade expanding outward
           .to(".qr-store-label", {
             opacity: 0,
-            duration: 0.8,
+            scale: 2.2,
+            duration: 1.2,
             ease: "power2.in"
           }, "<")
+          // Animate and fix the giant watermark "PRODUCTS" typography to the bottom background
+          .fromTo(".qr-watermark-text",
+            { opacity: 0, y: 120, scale: 0.8 },
+            { opacity: 1, y: 0, scale: 1, duration: 2.8, ease: "power2.out" },
+            "<+=0.4"
+          )
           // Fade out the storefront as the camera passes through to transition to the next section
           .to(".qr-portal-text", {
             opacity: 0,
@@ -303,7 +338,7 @@ export default function Home() {
           .fromTo(".qr-product-gallery",
             { opacity: 0 },
             { opacity: 1, duration: 1.2, ease: "power2.out" },
-            "<+=0.4"
+            "<+=0.2"
           )
           // Scene 8: Scrub the horizontal products track from right to left & update progress bar
           .fromTo(".qr-products-track",
@@ -320,37 +355,134 @@ export default function Home() {
           .to({}, { duration: 1.5 });
       });
 
-      // Mobile/Tablet layout: Ease in text as they enter viewport, no pinning
-      mm.add("(max-width: 1023px)", () => {
-        gsap.fromTo(".qr-left-anim",
-          { opacity: 0, x: -35 },
-          {
-            opacity: 1,
-            x: 0,
-            duration: 1,
-            ease: "power2.out",
-            scrollTrigger: {
-              trigger: ".qr-left-anim",
-              start: "top 85%",
-              toggleActions: "play none none none"
-            }
+      // Mobile layout: Full pinned storefront & product sequence without conveyor
+      mm.add("(max-width: 767px)", () => {
+        const tlMobile = gsap.timeline({
+          scrollTrigger: {
+            trigger: section,
+            start: "top top",
+            end: "+=450%",
+            pin: true,
+            scrub: 1,
+            anticipatePin: 1,
           }
-        );
+        });
 
-        gsap.fromTo(".qr-right-anim",
-          { opacity: 0, x: 35 },
-          {
-            opacity: 1,
-            x: 0,
-            duration: 1,
-            ease: "power2.out",
-            scrollTrigger: {
-              trigger: ".qr-right-anim",
-              start: "top 85%",
-              toggleActions: "play none none none"
-            }
-          }
-        );
+        // Scene 1: Reveal QR Scanner gate & captions on entry
+        tlMobile.fromTo(".qr-left-anim",
+          { opacity: 0, y: 20 },
+          { opacity: 1, y: 0, duration: 1.5, ease: "power2.out" }
+        )
+        .fromTo(".qr-right-anim",
+          { opacity: 0, y: 20 },
+          { opacity: 1, y: 0, duration: 1.5, ease: "power2.out" },
+          "<"
+        )
+        .fromTo(".qr-card-container",
+          { opacity: 0, scale: 0.95 },
+          { opacity: 1, scale: 1, duration: 1.5, ease: "power2.out" },
+          "<"
+        )
+
+        // Hold QR scanner gate
+        .to({}, { duration: 1.0 })
+
+        // Scene 2: Fade out QR code and side texts
+        .to(".qr-card-container", {
+          opacity: 0,
+          duration: 1.5,
+          ease: "power2.inOut"
+        })
+        .to(".qr-left-anim", {
+          opacity: 0,
+          duration: 1.2,
+          ease: "power2.inOut"
+        }, "<")
+        .to(".qr-right-anim", {
+          opacity: 0,
+          duration: 1.2,
+          ease: "power2.inOut"
+        }, "<")
+
+        // Pause briefly
+        .to({}, { duration: 0.3 })
+
+        // Scene 3: Fade in the Boutique Storefront
+        .fromTo(".qr-portal-text",
+          { opacity: 0, scale: 0.92, y: 15 },
+          { opacity: 1, scale: 1, y: 0, duration: 2, ease: "power2.out" }
+        )
+        .to(section, {
+          backgroundColor: "#f4f6f0",
+          duration: 1.5,
+          ease: "power2.out"
+        }, "<")
+
+        // Pause to appreciate closed storefront
+        .to({}, { duration: 0.8 })
+
+        // Scene 4: Slide glass doors open smoothly
+        .to(".qr-door-left", {
+          xPercent: -100,
+          duration: 3,
+          ease: "power2.inOut"
+        })
+        .to(".qr-door-right", {
+          xPercent: 100,
+          duration: 3,
+          ease: "power2.inOut"
+        }, "<")
+
+        // Hold with doors open
+        .to({}, { duration: 1.0 })
+
+        // Scene 5: Zoom through storefront
+        .to(".qr-storefront-card", {
+          scale: 5.5,
+          duration: 3,
+          ease: "power2.inOut"
+        })
+        .to(".qr-ambient-glow", {
+          scale: 2,
+          opacity: 0.9,
+          duration: 2.8,
+          ease: "power2.inOut"
+        }, "<")
+        .to(".qr-store-label", {
+          opacity: 0,
+          scale: 1.8,
+          duration: 1.0,
+          ease: "power2.in"
+        }, "<")
+        .fromTo(".qr-watermark-text",
+          { opacity: 0, y: 80, scale: 0.85 },
+          { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: "power2.out" },
+          "<+=0.3"
+        )
+        .to(".qr-portal-text", {
+          opacity: 0,
+          duration: 1.4,
+          ease: "power2.in"
+        }, "<+=0.6")
+
+        // Scene 6: Fade in Product Gallery
+        .fromTo(".qr-product-gallery",
+          { opacity: 0 },
+          { opacity: 1, duration: 1.2, ease: "power2.out" },
+          "<+=0.2"
+        )
+        // Scrub horizontal products track on mobile
+        .fromTo(".qr-products-track",
+          { x: "90vw" },
+          { x: "-240vw", duration: 6, ease: "power1.inOut" },
+          "<"
+        )
+        .fromTo(".qr-gallery-progress-bar",
+          { width: "15%" },
+          { width: "100%", duration: 6, ease: "power1.inOut" },
+          "<"
+        )
+        .to({}, { duration: 1.2 });
       });
     }, section);
 
@@ -363,7 +495,9 @@ export default function Home() {
       {/* --- HEADER --- */}
       <header
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${isScrolled
-          ? "bg-white/90 backdrop-blur-md border-b border-[#2f3e46]/10 py-4 shadow-sm"
+          ? isWhiteSection
+            ? "bg-white/90 backdrop-blur-md border-b border-[#2f3e46]/10 py-4 shadow-sm"
+            : "bg-[#fefae0]/90 backdrop-blur-md border-b border-[#2f3e46]/10 py-4 shadow-sm"
           : "bg-transparent py-6"
           }`}
       >
@@ -439,7 +573,7 @@ export default function Home() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.3 }}
-            className="fixed inset-x-0 top-[73px] z-40 bg-white border-b border-[#2f3e46]/10 p-6 flex flex-col space-y-4 md:hidden shadow-lg"
+            className={`fixed inset-x-0 top-[73px] z-40 ${isWhiteSection ? "bg-white" : "bg-[#fefae0]"} border-b border-[#2f3e46]/10 p-6 flex flex-col space-y-4 md:hidden shadow-lg`}
           >
             {["Platform", "Solutions", "Developers", "Pricing"].map((item) => (
               <a
@@ -898,7 +1032,7 @@ export default function Home() {
       </section>
 
       {/* --- Playful 5-Image Collage (scrolls naturally, NOT pinned) --- */}
-      <section className="relative w-full z-20 bg-white overflow-hidden py-16 sm:py-24 lg:py-32">
+      <section id="collage-section" className="relative w-full z-20 bg-white overflow-hidden py-16 sm:py-24 lg:py-32">
         <div className="w-full max-w-6xl mx-auto px-6 mb-10 sm:mb-14 lg:mb-16 flex items-center justify-center">
           <div className="relative inline-flex items-center justify-center">
 
@@ -947,7 +1081,7 @@ export default function Home() {
               scale: [0.95, 0.98, 0.98, 1],
             }}
             transition={{
-              duration: 1.5,
+              duration: 0.5,
               times: [0, 0.28, 0.52, 1],
               ease: [0.16, 1, 0.3, 1],
               delay: 0.05,
@@ -973,7 +1107,7 @@ export default function Home() {
               scale: [0.95, 0.98, 0.98, 1],
             }}
             transition={{
-              duration: 1.5,
+              duration: 0.7,
               times: [0, 0.28, 0.52, 1],
               ease: [0.16, 1, 0.3, 1],
               delay: 0.1,
@@ -999,7 +1133,7 @@ export default function Home() {
               scale: [0.95, 0.98, 0.98, 1],
             }}
             transition={{
-              duration: 1.5,
+              duration: 0.9,
               times: [0, 0.28, 0.52, 1],
               ease: [0.16, 1, 0.3, 1],
               delay: 0.15,
@@ -1025,7 +1159,7 @@ export default function Home() {
               scale: [0.95, 0.98, 0.98, 1],
             }}
             transition={{
-              duration: 1.5,
+              duration: 1.1,
               times: [0, 0.28, 0.52, 1],
               ease: [0.16, 1, 0.3, 1],
               delay: 0.2,
@@ -1051,7 +1185,7 @@ export default function Home() {
               scale: [0.95, 0.98, 0.98, 1],
             }}
             transition={{
-              duration: 1.5,
+              duration: 1.3,
               times: [0, 0.28, 0.52, 1],
               ease: [0.16, 1, 0.3, 1],
               delay: 0.25,
@@ -1073,7 +1207,7 @@ export default function Home() {
       <section id="qr-showcase" className="relative w-full z-20 bg-white overflow-hidden">
 
         {/* 2D Curved Conveyor Ingestion Overlay (Scene 0) */}
-        <div className="qr-conveyor-overlay absolute inset-0 flex items-center justify-center pointer-events-auto opacity-100 z-30 w-full h-full overflow-hidden">
+        <div className="qr-conveyor-overlay absolute inset-0 hidden md:flex items-center justify-center pointer-events-auto opacity-100 z-30 w-full h-full overflow-hidden">
           <CurvedConveyor2D progress={conveyorProgress} />
         </div>
         {/* High-Tech Telemetry HUD Overlays */}
@@ -1163,9 +1297,9 @@ export default function Home() {
         </div>
 
         {/* 2D Storefront overlay that fades in after QR code zoom */}
-        <div className="qr-portal-text absolute inset-0 flex items-center justify-center pointer-events-auto opacity-0 z-10 w-full h-full overflow-hidden">
+        <div className="qr-portal-text absolute inset-0 flex items-center justify-center pointer-events-auto opacity-0 z-10 w-full h-full overflow-hidden px-4 sm:px-6">
           {/* Ambient Depth Glow */}
-          <div className="qr-ambient-glow absolute w-[550px] h-[550px] bg-gradient-to-r from-[#84a98c]/35 via-[#cad2c5]/25 to-transparent blur-3xl rounded-full pointer-events-none opacity-40 -z-10" />
+          <div className="qr-ambient-glow absolute w-[300px] sm:w-[450px] md:w-[550px] h-[300px] sm:h-[450px] md:h-[550px] bg-gradient-to-r from-[#84a98c]/35 via-[#cad2c5]/25 to-transparent blur-3xl rounded-full pointer-events-none opacity-40 -z-10" />
           <Storefront2D />
         </div>
 
@@ -1231,51 +1365,51 @@ export default function Home() {
                 </div>
                 <div className="flex items-center justify-between mt-6 pt-4 border-t border-[#2f3e46]/5">
                   <span className="text-sm font-bold text-[#2f3e46] font-display">$899.00</span>
-                  <span className="text-[9px] uppercase font-mono bg-[#84a98c]/15 text-[#52796f] px-2 py-0.5 rounded">High Output</span>
+                  <span className="text-[9px] uppercase font-mono bg-[#84a98c]/15 text-[#52796f] px-2 py-0.5 rounded">High speed</span>
                 </div>
               </div>
 
-              {/* Card 3: Smart Kiosk K3 */}
+              {/* Card 3: Diverter Unit X1 */}
               <div className="bg-white/85 border border-[#2f3e46]/10 backdrop-blur-md shadow-lg rounded-2xl p-6 w-[280px] shrink-0 flex flex-col justify-between hover:border-[#84a98c]/50 hover:shadow-2xl hover:shadow-[#84a98c]/10 hover:-translate-y-1 transition-all duration-300 cursor-pointer group/card">
                 <div>
                   <div className="w-10 h-10 rounded-xl bg-[#cad2c5]/35 flex items-center justify-center text-[#2f3e46] mb-4 group-hover/card:bg-[#84a98c] group-hover/card:text-white transition-colors duration-300">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                     </svg>
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#84a98c]">Self-Check In</span>
-                  <h3 className="text-lg font-bold text-[#2f3e46] font-display mt-1">Smart Kiosk K3</h3>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#84a98c]">Actuators</span>
+                  <h3 className="text-lg font-bold text-[#2f3e46] font-display mt-1">Diverter Unit X1</h3>
                   <p className="text-xs text-[#354f52]/80 mt-2 font-light leading-relaxed">
-                    Interactive dispatch terminal for instant parcel registration and tag programming.
+                    Pneumatic mechanical flipper arm with 35ms reaction speed for rapid sorting.
                   </p>
                 </div>
                 <div className="flex items-center justify-between mt-6 pt-4 border-t border-[#2f3e46]/5">
-                  <span className="text-sm font-bold text-[#2f3e46] font-display">$1,450.00</span>
-                  <span className="text-[9px] uppercase font-mono bg-[#84a98c]/15 text-[#52796f] px-2 py-0.5 rounded">Programmable</span>
+                  <span className="text-sm font-bold text-[#2f3e46] font-display">$420.00</span>
+                  <span className="text-[9px] uppercase font-mono bg-[#84a98c]/15 text-[#52796f] px-2 py-0.5 rounded">Pneumatic</span>
                 </div>
               </div>
 
-              {/* Card 4: Label Printer D1 */}
+              {/* Card 4: Edge Gateway Mini */}
               <div className="bg-white/85 border border-[#2f3e46]/10 backdrop-blur-md shadow-lg rounded-2xl p-6 w-[280px] shrink-0 flex flex-col justify-between hover:border-[#84a98c]/50 hover:shadow-2xl hover:shadow-[#84a98c]/10 hover:-translate-y-1 transition-all duration-300 cursor-pointer group/card">
                 <div>
                   <div className="w-10 h-10 rounded-xl bg-[#cad2c5]/35 flex items-center justify-center text-[#2f3e46] mb-4 group-hover/card:bg-[#84a98c] group-hover/card:text-white transition-colors duration-300">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-3a2 2 0 00-2-2H9a2 2 0 00-2 2v3a2 2 0 002 2zm5-17h2a2 2 0 012 2v3a2 2 0 01-2 2h-2v-7z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01" />
                     </svg>
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#84a98c]">Thermal Printers</span>
-                  <h3 className="text-lg font-bold text-[#2f3e46] font-display mt-1">Label Printer D1</h3>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#84a98c]">Computing</span>
+                  <h3 className="text-lg font-bold text-[#2f3e46] font-display mt-1">Edge Gateway Mini</h3>
                   <p className="text-xs text-[#354f52]/80 mt-2 font-light leading-relaxed">
-                    Heavy-duty high-speed thermal label printer with built-in tag encoding.
+                    Compact on-premise edge computing node for instant cryptographic verification.
                   </p>
                 </div>
                 <div className="flex items-center justify-between mt-6 pt-4 border-t border-[#2f3e46]/5">
-                  <span className="text-sm font-bold text-[#2f3e46] font-display">$249.00</span>
-                  <span className="text-[9px] uppercase font-mono bg-[#84a98c]/15 text-[#52796f] px-2 py-0.5 rounded">High Output</span>
+                  <span className="text-sm font-bold text-[#2f3e46] font-display">$650.00</span>
+                  <span className="text-[9px] uppercase font-mono bg-[#84a98c]/15 text-[#52796f] px-2 py-0.5 rounded">ARM64</span>
                 </div>
               </div>
 
-              {/* Card 5: Telemetry Node BT */}
+              {/* Card 5: Telemetry Node */}
               <div className="bg-white/85 border border-[#2f3e46]/10 backdrop-blur-md shadow-lg rounded-2xl p-6 w-[280px] shrink-0 flex flex-col justify-between hover:border-[#84a98c]/50 hover:shadow-2xl hover:shadow-[#84a98c]/10 hover:-translate-y-1 transition-all duration-300 cursor-pointer group/card">
                 <div>
                   <div className="w-10 h-10 rounded-xl bg-[#cad2c5]/35 flex items-center justify-center text-[#2f3e46] mb-4 group-hover/card:bg-[#84a98c] group-hover/card:text-white transition-colors duration-300">
@@ -1318,9 +1452,15 @@ export default function Home() {
 
             </div>
           </div>
+
+          {/* Giant Bottom Fixed Watermark Typography: "PRODUCTS" */}
+          <div className="qr-watermark-container absolute bottom-0 left-0 right-0 w-full overflow-hidden pointer-events-none select-none z-0 flex items-end justify-center">
+            <span className="qr-watermark-text text-[19vw] sm:text-[16vw] md:text-[14vw] font-black uppercase tracking-[0.14em] font-display text-[#2f3e46]/[0.05] leading-none whitespace-nowrap translate-y-3 sm:translate-y-5 md:translate-y-8 will-change-transform opacity-0">
+              PRODUCTS
+            </span>
+          </div>
         </div>
       </section>
-
 
       {/* --- VALUE PROPOSITION SECTION --- */}
       <section id="value-prop-section" className="bg-[#f8f9fa] py-24 px-6 border-t border-[#2f3e46]/5 relative z-30">
